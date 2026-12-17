@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+runs/
+datasets/
+weights/*.pt
+data/*.db
+data/clips/*
+!data/clips/.gitkeep
+results/

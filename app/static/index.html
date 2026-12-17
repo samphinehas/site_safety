@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PPE Compliance Monitor</title>
+<style>
+:root{--bg:#f2f3f1;--panel:#fff;--ink:#1b1f23;--mute:#5d6670;--line:#d9dcd8;--alert:#d9480f;--ok:#2b8a3e;--bar:#3b5b73}
+@media (prefers-color-scheme:dark){:root{--bg:#15191d;--panel:#1e242a;--ink:#e8eaec;--mute:#98a2ac;--line:#2f373f;--alert:#ff8a4c;--ok:#69c37b;--bar:#7aa3bf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:18px;margin:0;font-weight:650}
+#conn{font-size:13px;color:var(--mute)} #conn b{color:var(--ok)} #conn.off b{color:var(--alert)}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:16px;padding:16px 24px;max-width:1400px;margin:0 auto}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+h2{font-size:14px;margin:0 0 10px;font-weight:650}
+.feed img{width:100%;display:block;border-radius:4px;background:#000;aspect-ratio:16/9;object-fit:contain}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kpi b{display:block;font-size:30px;line-height:1.1;font-weight:700}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi.hot b{color:var(--alert)}
+.items{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.items div{display:flex;justify-content:space-between;padding:3px 0}
+#chart{display:flex;align-items:flex-end;gap:3px;height:110px;margin-top:6px}
+#chart i{flex:1;background:var(--bar);min-height:2px;border-radius:2px 2px 0 0}
+#chart i[data-n="0"]{opacity:.25}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+.wide{grid-column:1/-1}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-size:14px}
+th{color:var(--mute);font-weight:600}
+td img{width:84px;height:48px;object-fit:cover;border-radius:3px;display:block}
+button{font:inherit;background:none;color:var(--bar);border:1px solid var(--line);border-radius:4px;padding:4px 10px;cursor:pointer}
+button:hover,button:focus-visible{border-color:var(--bar);outline:none}
+dialog{border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);padding:12px;max-width:min(900px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)} dialog video{width:100%;display:block}
+.empty{color:var(--mute);padding:16px 0}
+@media (max-width:860px){main{grid-template-columns:1fr;padding:12px}}
+</style>
+</head>
+<body>
+<header><h1>PPE compliance monitor</h1><div id="conn"><b>&#9679;</b> connecting&hellip;</div></header>
+<main>
+  <section class="feed"><h2 id="camname">Live feed</h2><img src="/stream.mjpg" alt="Live annotated camera feed"></section>
+  <section>
+    <h2>Today</h2>
+    <div class="kpis">
+      <div class="kpi hot"><b id="k-today">0</b><span>violations today</span></div>
+      <div class="kpi"><b id="k-total">0</b><span>all-time violations</span></div>
+      <div class="kpi"><b id="k-people">0</b><span>people in view</span></div>
+      <div class="kpi"><b id="k-fps">0</b><span>frames per second</span></div>
+    </div>
+    <div class="items"><h2>By missing item</h2><div id="byitem"><span class="empty">No violations yet.</span></div></div>
+  </section>
+  <section class="wide"><h2>Violations per hour, last 24 hours</h2><div id="chart"></div><div class="axis"><span id="ax0"></span><span id="ax1"></span></div></section>
+  <section class="wide"><h2>Recent violations</h2>
+    <div id="tbl"><div class="empty">Nothing recorded. Violations appear here with a clip once someone is seen without required gear.</div></div>
+  </section>
+</main>
+<dialog id="dlg"><video id="vid" controls></video><form method="dialog" style="margin-top:8px"><button>Close</button></form></dialog>
+<script>
+const LABEL={helmet:"Helmet",vest:"Safety vest",mask:"Mask"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function j(u){const r=await fetch(u);return r.json()}
+async function tick(){
+  try{
+    const [s,st,v]=await Promise.all([j("/api/status"),j("/api/stats"),j("/api/violations?limit=30")]);
+    $("conn").className=s.online?"":"off";
+    $("conn").innerHTML=`<b>&#9679;</b> ${s.online?"camera online":"camera offline"}`;
+    $("camname").textContent="Live feed: "+s.camera;
+    $("k-people").textContent=s.people;$("k-fps").textContent=s.fps;
+    $("k-today").textContent=st.today;$("k-total").textContent=st.total;
+    const items=Object.entries(st.by_item);
+    $("byitem").innerHTML=items.length?items.map(([k,n])=>`<div><span>${esc(LABEL[k]||k)}</span><b>${n}</b></div>`).join(""):'<span class="empty">No violations yet.</span>';
+    const max=Math.max(1,...st.hourly.map(h=>h.count));
+    $("chart").innerHTML=st.hourly.map(h=>`<i data-n="${h.count}" style="height:${h.count/max*100}%" title="${h.hour}: ${h.count}"></i>`).join("");
+    $("ax0").textContent=st.hourly[0].hour;$("ax1").textContent="now";
+    if(v.length){
+      $("tbl").innerHTML=`<table><thead><tr><th></th><th>Time</th><th>Person</th><th>Missing</th><th>Camera</th><th></th></tr></thead><tbody>`+
+      v.map(r=>`<tr><td><img src="/clips/${esc(r.snapshot)}" alt="Snapshot of violation ${r.id}" loading="lazy"></td><td>${esc(r.ts)}</td><td>#${r.track_id}</td><td>${esc(LABEL[r.item]||r.item)}</td><td>${esc(r.camera)}</td><td><button data-clip="${esc(r.clip)}">Play clip</button></td></tr>`).join("")+`</tbody></table>`;
+    }
+  }catch(e){$("conn").className="off";$("conn").innerHTML="<b>&#9679;</b> server unreachable"}
+}
+$("tbl").addEventListener("click",e=>{const b=e.target.closest("button[data-clip]");if(!b)return;
+  $("vid").src="/clips/"+b.dataset.clip;$("dlg").showModal();$("vid").play().catch(()=>{})});
+$("dlg").addEventListener("close",()=>{$("vid").pause();$("vid").removeAttribute("src")});
+tick();setInterval(tick,3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Model
+model:
+  weights: weights/ppe_best.pt   # your fine-tuned weights (see train.py)
+  imgsz: 640
+  conf: 0.35
+  iou: 0.5
+  device: null                   # null = auto, "cpu", "0", "mps"
+  half: false                    # FP16 on CUDA for more FPS
+tracker: bytetrack.yaml          # or botsort.yaml
+
+# Map roles to the class names used by your dataset (case-insensitive)
+classes:
+  person: Person
+  helmet: Hardhat
+  vest: Safety Vest
+  mask: Mask
+  no_helmet: NO-Hardhat
+  no_vest: NO-Safety Vest
+  no_mask: NO-Mask
+
+# Which PPE items are mandatory
+required_ppe: [helmet, vest]
+
+compliance:
+  min_frames: 8        # frames of evidence before a violation is raised
+  cooldown_s: 30       # minimum seconds between alerts for the same person+item
+  forget_after: 90     # drop track state after this many unseen frames
+
+source:
+  realtime: true       # throttle video files to their native FPS
+  loop: true           # restart video files when they end
+
+camera: "cam-01"
+
+clips:
+  dir: data/clips
+  pre_s: 3
+  post_s: 4
+
+alerts:
+  webhook_url: null    # POSTs a JSON payload on each violation
+
+db: data/violations.db
